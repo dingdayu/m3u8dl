@@ -154,25 +154,97 @@ git commit -m "docs: document resume behavior"
 
 ### Adding a Release
 
-Releases are automated with goreleaser via the `release` workflow. To publish:
+Releases are fully automated and **driven by pushes to `main`, not by tags** —
+never create or push a `v*` tag by hand.
 
-1. Ensure `main` contains the changes you want to release and CI is green.
-2. Create and push a version tag (use [semver](https://semver.org/)):
-   ```bash
-   git tag v1.2.3 && git push origin v1.2.3
-   ```
-3. The `release` GitHub Action builds binaries (linux/darwin/windows,
-   amd64/arm64) and creates a GitHub Release with the changelog. See
-   `.goreleaser.yml` and `.github/workflows/release.yml` for details.
+1. Merge normal work into `main` with [Conventional Commits](#commit-messages)
+   and keep CI green.
+2. [release-please](https://github.com/googleapis/release-please) keeps an open
+   **release PR** (`chore(main): release X.Y.Z`) updated with the version bump
+   and `CHANGELOG.md` entries.
+3. Merge that release PR. The push to `main` starts the `release` workflow:
 
-   You can preview the build locally without publishing:
+   | Stage | What it does |
+   | --- | --- |
+   | `release-please` job | creates a **draft** GitHub release and the `vX.Y.Z` tag at the merge commit (`force-tag-creation`, so the tag is public immediately) |
+   | `build` job | checks out that commit, builds the artifacts **once** (`goreleaser --skip=publish`), attests them, publishes npm via OIDC, then uploads the exact same bytes to the draft and **publishes** it |
 
-   ```bash
-   make release-snapshot   # ghcr: builds cross-platform archives under ./dist
-   ```
+   Nothing is user-visible until the last step, so a failed stage leaves a
+   draft release rather than a half-published one.
 
-   > Note: `make app-version` prints the version derived from the latest tag
-   > (e.g. `1.2.3`) — useful for shell scripts that need it.
+Do not hand-edit the release-please sections of `CHANGELOG.md`, edit `dist/`,
+or commit binaries.
+
+#### Recovering a failed release
+
+A failed `build` stage leaves the release as a draft. Recover it by replaying
+that tag — do **not** push a new tag, delete the old one, or hand-edit
+release-please labels.
+
+**Preferred: replay the workflow for the tag.** The workflow definition comes
+from the ref you dispatch from (`main`), so a fixed pipeline repairs a tag
+released by an older definition.
+
+```bash
+gh workflow run release.yml -f tag=v0.1.8
+# equivalent: Actions → release → Run workflow → branch: main → tag: v0.1.8
+```
+
+This skips release-please and repeats the build/publish stages, all of which
+are safe to re-run:
+
+| Stage | Behaviour on a replay |
+| --- | --- |
+| tag check | verifies the existing tag resolves to the checked-out commit; never moves or deletes it |
+| goreleaser | reproducible build (`-trimpath`, `mod_timestamp` = commit time, pinned toolchain) |
+| attestation | records attestations for the same digests |
+| npm publish | skips any `pkg@version` already on the registry |
+| `gh release upload` | `--clobber` replaces assets |
+| `gh release edit --draft=false` | no-op if it is already published |
+
+**Re-running the original run** works too — GitHub keeps the outputs of jobs
+that succeeded, so `release_created` is still available — but it replays the
+**old** workflow definition and only within 30 days of the original run, so it
+cannot help when the failure was a pipeline bug.
+
+```bash
+gh run rerun <run-id> --failed
+```
+
+Do **not** use *Re-run all jobs*: release-please creates no new release on the
+second pass (the release PR is already tagged), so `release_created` stays
+empty and the `build` job is skipped, leaving the draft stuck.
+
+**If the draft release does not exist at all** (release-please failed before
+creating it), the replay stops with an explicit error. Create the draft, then
+replay; edit the body afterwards if you want the changelog instead of GitHub's
+generated notes:
+
+```bash
+gh release create v0.1.8 --draft --title v0.1.8 --generate-notes
+gh workflow run release.yml -f tag=v0.1.8
+```
+
+**If npm published but the release did not:** replay anyway — npm skips the
+already-published version and the release is completed from the same bytes.
+
+#### Release prerequisites (maintainers)
+
+- `RELEASE_PLEASE_PAT` (fine-grained PAT, *Contents* + *Pull requests*:
+  read/write) must stay valid. A PAT is required instead of `GITHUB_TOKEN` so
+  the release PR's events trigger CI; if it expires, the run fails at the
+  `release-please` job.
+- Every npm package must be linked to this repo and the `release.yml` workflow
+  in its Trusted Publishers settings — there is no `NPM_TOKEN`.
+
+Preview a build locally without publishing:
+
+```bash
+make release-snapshot   # builds cross-platform archives under ./dist
+```
+
+> Note: `make app-version` prints the version derived from the latest tag
+> (e.g. `1.2.3`) — useful for shell scripts that need it.
 
 ## Project Layout
 
