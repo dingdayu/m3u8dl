@@ -20,3 +20,15 @@ updates:
     labels:
       - "dependencies"
       - "ci"
+    # Combine routine action bumps into a single PR per week instead of one PR
+    # per action, so they do not race each other on the branch-protection
+    # "branch up to date" rule (every merge would rebase and re-run CI for the
+    # remaining PRs). Majors are deliberately left out of the group: they need
+    # a real review, and bundling them with patch noise makes that harder.
+    groups:
+      actions-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
