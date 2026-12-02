@@ -136,11 +136,14 @@ and revert.
   changelogs are generated cleanly.
 - Releases are automated by [release-please](.github/workflows/release-please.yml):
   every merge to `main` updates a release PR (version bump + CHANGELOG.md).
-  Merging that PR creates a **draft** release + tag, which triggers
-  [.github/workflows/release.yml](.github/workflows/release.yml) to build the
-  artifacts once (goreleaser `--skip=publish`), attest them, publish to npm,
-  and finally publish the draft with the binaries attached. Do not manually
-  push `v*` tags, edit `dist/`, or commit binaries — and do not hand-edit the
+  Merging that PR runs [.github/workflows/release.yml](.github/workflows/release.yml)
+  on the resulting push to `main` (the tag itself triggers nothing): it creates
+  the **draft** release + tag, builds the artifacts once (goreleaser
+  `--skip=publish`), attests them, publishes to npm, and finally publishes the
+  draft with the binaries attached. A failed stage is recovered by replaying
+  the tag — `gh workflow run release.yml -f tag=vX.Y.Z`; see *Adding a Release*
+  in [CONTRIBUTING.md](CONTRIBUTING.md#adding-a-release). Do not manually push
+  `v*` tags, edit `dist/`, or commit binaries — and do not hand-edit the
   release-please sections of `CHANGELOG.md`.
 - npm publishing uses [trusted publishing (OIDC)](https://docs.npmjs.com/trusted-publishers):
   the workflow grants `id-token: write` and npm signs a provenance
