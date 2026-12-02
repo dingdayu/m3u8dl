@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.8](https://github.com/dingdayu/m3u8dl/compare/v0.1.7...v0.1.8) (2026-12-02)
+
+
+### Bug Fixes
+
+* **ci:** bump golangci-lint to v2.15.0 for Go 1.27.4 export data ([#27](https://github.com/dingdayu/m3u8dl/issues/27)) ([265fcb3](https://github.com/dingdayu/m3u8dl/commit/265fcb3f94c1c293acd39a01d7a2fdfbbf7e315b))
+
 ## [0.1.7](https://github.com/dingdayu/m3u8dl/compare/v0.1.6...v0.1.7) (2026-09-02)
 
 
